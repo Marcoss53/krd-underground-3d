@@ -511,11 +511,11 @@ export function buildCarMesh(config = {}) {
   const glassCore = new THREE.Mesh(
     createExtrudedProfile(
       prof.cabin.map(([z, y], idx) => [
-        z + (idx === 1 ? 0.03 : idx === 0 ? -0.03 : 0),
-        y + (idx >= 2 ? -0.04 : 0.05),
+        z + (idx === 1 ? 0.07 : idx === 0 ? -0.07 : idx === 2 ? 0.04 : -0.04),
+        y + (idx >= 2 ? -0.045 : 0.055),
       ]),
-      cabinWidth + 0.03,
-      0.03
+      cabinWidth + 0.04,
+      0.04
     ),
     glassMat
   );
