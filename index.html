@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#111722" />
+  <title>KRD Underground 3D · by BYC</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23121822%22/><text x=%2216%22 y=%2222%22 font-size=%2216%22 font-weight=%22900%22 text-anchor=%22middle%22 fill=%22%23e8a849%22 font-family=%22sans-serif%22>K</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- WebGL Context Lost Banner -->
+  <div id="webgl-error" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2>3D Görüntü Başlatılamadı</h2>
+      <p id="webgl-error-msg">Tarayıcınızda WebGL bağlantısı kesildi veya desteklenmiyor.</p>
+      <button class="btn btn-primary" onclick="location.reload()">Sayfayı Yenile</button>
+    </div>
+  </div>
+
+  <!-- GARAGE OVERLAY -->
+  <div id="garage-ui" class="overlay">
+    <header class="garage-top">
+      <div class="brand-block">
+        <div class="brand-title">KRD UNDERGROUND <span class="accent">3D</span></div>
+        <div class="brand-sub">KRD OTOMOTİV · by BYC</div>
+      </div>
+      <div class="top-actions">
+        <div class="stat-pill" id="best-score-pill">REKOR: <strong id="best-score-val">0</strong></div>
+        <button id="btn-sound-garage" class="icon-btn" title="Ses Aç/Kapat" aria-label="Ses">🔊</button>
+      </div>
+    </header>
+
+    <div class="garage-hint" id="garage-hint">Aracı çevirmek için sürükle</div>
+
+    <section class="garage-dock">
+      <div class="garage-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="car">Araç</button>
+        <button class="tab-btn" data-tab="paint">Boya</button>
+        <button class="tab-btn" data-tab="rims">Jant</button>
+        <button class="tab-btn" data-tab="spoiler">Rüzgarlık</button>
+        <button class="tab-btn" data-tab="underglow">Alt Işık</button>
+        <button class="tab-btn" data-tab="plate">Plaka</button>
+      </div>
+
+      <div class="garage-options" id="garage-options"></div>
+
+      <div class="garage-actions">
+        <div class="mode-selector" id="solo-mode-selector">
+          <button class="mode-chip active" data-mode="drift90">90sn Drift</button>
+          <button class="mode-chip" data-mode="race3">3 Tur Yarış</button>
+          <button class="mode-chip" data-mode="freeroam">Serbest</button>
+        </div>
+        <div class="cta-row">
+          <button id="btn-play-solo" class="btn btn-primary">TEK KİŞİLİK OYNA</button>
+          <button id="btn-open-online" class="btn btn-online">KARDEŞİMLE OYNA (ONLİNE)</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ONLINE LOBBY MODAL -->
+  <div id="online-modal" class="modal-backdrop hidden">
+    <div class="modal-card online-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title">ONLINE KAPIŞMA</div>
+          <div class="modal-sub">KRD OTOMOTİV · 2 Kişilik Gerçek Zamanlı</div>
+        </div>
+        <button id="btn-close-online" class="icon-btn" aria-label="Kapat">✕</button>
+      </div>
+
+      <div class="form-row">
+        <label for="player-name-input">Sürücü Adın</label>
+        <input id="player-name-input" type="text" maxlength="14" placeholder="Batuhan" value="Batuhan" />
+      </div>
+
+      <!-- Setup View -->
+      <div id="online-setup-view">
+        <div class="form-row">
+          <label>Yarış Modu</label>
+          <div class="mode-selector" id="online-mode-selector">
+            <button class="mode-chip active" data-omode="drift90">90sn Drift Kapışma</button>
+            <button class="mode-chip" data-omode="race3">3 Tur Gece Yarışı</button>
+          </div>
+        </div>
+
+        <button id="btn-create-room" class="btn btn-primary full-w">ODA KUR &amp; LİNK AL</button>
+
+        <div class="divider-label"><span>veya mevcut odaya katıl</span></div>
+
+        <div class="join-row">
+          <input id="room-code-input" type="text" maxlength="6" placeholder="ODA KODU (örn: K4T9)" autocapitalize="characters" />
+          <button id="btn-join-room" class="btn btn-secondary">KATIL</button>
+        </div>
+      </div>
+
+      <!-- Active Room View -->
+      <div id="online-room-view" class="hidden">
+        <div class="room-banner">
+          <div>
+            <div class="room-code-label">ODA KODU</div>
+            <div class="room-code-big" id="room-code-display">----</div>
+          </div>
+          <div class="net-status" id="net-status-badge">
+            <span class="status-dot" id="net-status-dot"></span>
+            <span id="net-status-text">Bağlanıyor...</span>
+          </div>
+        </div>
+
+        <div class="share-row">
+          <button id="btn-share-link" class="btn btn-online">Linki Paylaş</button>
+          <button id="btn-copy-link" class="btn btn-secondary">Linki Kopyala</button>
+        </div>
+
+        <div class="players-grid">
+          <div class="player-slot" id="slot-me">
+            <div class="slot-role">SEN</div>
+            <div class="slot-name" id="slot-me-name">Batuhan</div>
+            <div class="slot-car" id="slot-me-car">Skyline R34 GT-R · 34 BYC 53</div>
+            <div class="slot-ready ready">HAZIR</div>
+          </div>
+          <div class="player-slot" id="slot-opp">
+            <div class="slot-role">RAKİP</div>
+            <div class="slot-name" id="slot-opp-name">Bekleniyor...</div>
+            <div class="slot-car" id="slot-opp-car">Linki kardeşine gönder</div>
+            <div class="slot-ready waiting" id="slot-opp-ready">BEKLİYOR</div>
+          </div>
+        </div>
+
+        <div class="room-footer">
+          <button id="btn-start-online" class="btn btn-primary full-w" disabled>RAKİP BEKLENİYOR...</button>
+          <button id="btn-leave-room" class="btn btn-ghost full-w">Odadan Çık</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="overlay hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="hud-panel score-panel">
+          <div class="hud-row">
+            <span class="hud-label" id="hud-mode-label">90sn DRİFT</span>
+            <span class="hud-timer" id="hud-timer">01:30</span>
+          </div>
+          <div class="hud-score-line">
+            <span class="hud-score" id="hud-score">0</span>
+            <span class="hud-combo" id="hud-combo">×1</span>
+          </div>
+          <div class="hud-brand-mini">KRD OTOMOTİV · by BYC</div>
+        </div>
+        <div class="hud-panel opp-panel hidden" id="hud-opp-panel">
+          <span class="opp-name" id="hud-opp-name">Kardeş</span>
+          <span class="opp-score" id="hud-opp-score">0</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <canvas id="minimap-canvas" width="128" height="128"></canvas>
+        <div class="hud-mini-btns">
+          <button id="btn-cam" class="mini-btn" title="Kamera (C)">KAM</button>
+          <button id="btn-auto-gas" class="mini-btn active" title="Otomatik Gaz">OTO</button>
+          <button id="btn-sound-hud" class="mini-btn" title="Ses">🔊</button>
+          <button id="btn-exit-garage" class="mini-btn danger" title="Garaja Dön">GARAJ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Event Toasts & Countdown -->
+    <div id="countdown-banner" class="countdown-banner hidden">3</div>
+    <div id="drift-pill" class="drift-pill hidden">
+      <span id="drift-pill-title">DRİFT</span>
+      <span id="drift-pill-val">+0</span>
+    </div>
+    <div id="event-toast" class="event-toast hidden">MAKAS! +350</div>
+    <div id="opp-indicator" class="opp-indicator hidden">▲ RAKİP</div>
+
+    <!-- Bottom Speedo & Gauges -->
+    <div class="hud-bottom">
+      <div class="speedo-panel">
+        <div class="speedo-top">
+          <div class="gear-badge" id="hud-gear">1</div>
+          <div class="speed-readout">
+            <span id="hud-speed">0</span>
+            <small>KM/S</small>
+          </div>
+          <div class="cam-label" id="hud-cam-label">YAKIN</div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-row">
+            <span class="bar-tag">RPM</span>
+            <div class="bar-track"><div class="bar-fill rpm-fill" id="hud-rpm-bar"></div></div>
+          </div>
+          <div class="bar-row">
+            <span class="bar-tag">N2O</span>
+            <div class="bar-track"><div class="bar-fill nitro-fill" id="hud-nitro-bar"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Online Quick Emotes -->
+    <div id="online-emote-bar" class="emote-bar hidden">
+      <button class="emote-btn" data-action="horn" title="Korna (H)">📯</button>
+      <button class="emote-btn" data-emote="💨">💨</button>
+      <button class="emote-btn" data-emote="🔥">🔥</button>
+      <button class="emote-btn" data-emote="😎">😎</button>
+    </div>
+
+    <!-- Touch Controls -->
+    <div id="touch-controls" class="touch-controls">
+      <div class="touch-left">
+        <button class="tbtn steer-btn" data-ctrl="left" aria-label="Sol">◀</button>
+        <button class="tbtn steer-btn" data-ctrl="right" aria-label="Sağ">▶</button>
+      </div>
+      <div class="touch-right">
+        <div class="touch-right-top">
+          <button class="tbtn nitro-btn" data-ctrl="nitro">NİTRO</button>
+          <button class="tbtn brake-btn" data-ctrl="brake">FREN</button>
+        </div>
+        <button class="tbtn drift-btn" data-ctrl="drift">DRİFT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FINISH / PODIUM OVERLAY -->
+  <div id="finish-overlay" class="overlay hidden">
+    <div class="finish-card">
+      <div class="finish-badge" id="finish-badge">YARIŞ TAMAMLANDI</div>
+      <h2 class="finish-title" id="finish-title">MÜTHİŞ SÜRÜŞ!</h2>
+      <div class="finish-sub" id="finish-sub">KRD OTOMOTİV · by BYC</div>
+
+      <div class="finish-stats">
+        <div class="fstat">
+          <span>PUAN</span>
+          <strong id="fin-score">0</strong>
+        </div>
+        <div class="fstat">
+          <span>EN İYİ DRİFT</span>
+          <strong id="fin-best-drift">0</strong>
+        </div>
+        <div class="fstat">
+          <span>MAKAS</span>
+          <strong id="fin-makas">0</strong>
+        </div>
+        <div class="fstat">
+          <span>MAX HIZ</span>
+          <strong id="fin-max-speed">0 km/s</strong>
+        </div>
+      </div>
+
+      <div id="finish-online-compare" class="finish-compare hidden">
+        <div class="cmp-row">
+          <span id="cmp-me-name">Sen</span>
+          <strong id="cmp-me-val">0</strong>
+        </div>
+        <div class="cmp-row">
+          <span id="cmp-opp-name">Rakip</span>
+          <strong id="cmp-opp-val">0</strong>
+        </div>
+      </div>
+
+      <div class="finish-actions">
+        <button id="btn-rematch" class="btn btn-primary">TEKRAR OYNA</button>
+        <button id="btn-finish-garage" class="btn btn-secondary">GARAJA DÖN</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
